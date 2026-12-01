@@ -1,0 +1,29 @@
+{
+  "title": "1701064740420.jpg",
+  "description": "",
+  "imageViews": "2",
+  "creationTime": {
+    "timestamp": "1709172348",
+    "formatted": "2024/02/29 2:05:48 UTC"
+  },
+  "photoTakenTime": {
+    "timestamp": "1701064740",
+    "formatted": "2023/11/27 5:59:00 UTC"
+  },
+  "geoData": {
+    "latitude": 0.0,
+    "longitude": 0.0,
+    "altitude": 0.0,
+    "latitudeSpan": 0.0,
+    "longitudeSpan": 0.0
+  },
+  "url": "https://photos.google.com/photo/AF1QipOYhak0ggoNX1J_DkvE-agtzI1Gh0tx1L4Q18m8",
+  "googlePhotosOrigin": {
+    "mobileUpload": {
+      "deviceFolder": {
+        "localFolderName": "2023_11_22嵐山"
+      },
+      "deviceType": "ANDROID_PHONE"
+    }
+  }
+}
