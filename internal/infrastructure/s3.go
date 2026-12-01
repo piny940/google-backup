@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"time"
 
 	"google-backup/internal/domain"
 
@@ -14,16 +15,13 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
-const partSizeBytes = 64 * 1024 * 1024 // 64MiB
-
 var _ domain.BackupStorage = (*S3Client)(nil)
 
 type S3Client struct {
 	FileStorage domain.FileStorage
 
-	bucket       string
-	checksumType types.ChecksumType
-	uploader     *transfermanager.Client
+	bucket   string
+	uploader *transfermanager.Client
 }
 
 type S3Options struct {
@@ -31,7 +29,6 @@ type S3Options struct {
 	FileStorage   domain.FileStorage
 	UsePathStyle  bool
 	PartSizeBytes int64
-	ChecksumType  types.ChecksumType
 }
 
 func NewS3Client(ctx context.Context, opts S3Options) (*S3Client, error) {
@@ -45,12 +42,12 @@ func NewS3Client(ctx context.Context, opts S3Options) (*S3Client, error) {
 	uploader := transfermanager.New(client, func(o *transfermanager.Options) {
 		o.PartSizeBytes = opts.PartSizeBytes
 		o.MultipartUploadThreshold = opts.PartSizeBytes
+		o.FailTimeout = 30 * time.Second
 	})
 	return &S3Client{
-		FileStorage:  opts.FileStorage,
-		bucket:       opts.Bucket,
-		checksumType: opts.ChecksumType,
-		uploader:     uploader,
+		FileStorage: opts.FileStorage,
+		bucket:      opts.Bucket,
+		uploader:    uploader,
 	}, nil
 }
 
@@ -73,7 +70,9 @@ func (c *S3Client) Put(ctx context.Context, srcDir, destPath string) error {
 		Key:          aws.String(key),
 		Body:         pr,
 		StorageClass: types.StorageClassDeepArchive,
-		ChecksumType: c.checksumType,
+		// S3MockはHTTP接続だとUploadPartの応答にチェックサムを返さず、
+		// COMPOSITEでは分割アップロードを完了できない
+		ChecksumType: types.ChecksumTypeFullObject,
 	})
 	// Unblock the writer if the upload stopped before reading everything.
 	pr.CloseWithError(err)

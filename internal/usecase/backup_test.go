@@ -18,7 +18,6 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager/types"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
@@ -66,9 +65,6 @@ func TestBackupPhotoTakeout(t *testing.T) {
 				FileStorage:   fileStorage,
 				UsePathStyle:  true,
 				PartSizeBytes: 5 * 1024 * 1024, // 5MiB
-				// S3MockはHTTP接続だとUploadPartの応答にチェックサムを返さず、
-				// COMPOSITEでは分割アップロードを完了できない
-				ChecksumType: types.ChecksumTypeFullObject,
 			})
 			if err != nil {
 				t.Fatalf("failed to initialize S3Client: %v", err)
