@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  go-test:
+    runs-on: ubuntu-latest
+    services:
+      s3mock:
+        image: adobe/s3mock:5.2.3
+        ports:
+          - 9090:9090
+        env:
+          COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: test-bucket
+        options: >-
+          --health-cmd "wget --spider -q http://localhost:9090/favicon.ico"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Install exiftool
+        env:
+          EXIFTOOL_VERSION: '13.55'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/exiftool.tar.gz" "https://github.com/exiftool/exiftool/archive/refs/tags/${EXIFTOOL_VERSION}.tar.gz"
+          tar -xzf "$RUNNER_TEMP/exiftool.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/exiftool-${EXIFTOOL_VERSION}" >> "$GITHUB_PATH"
+      - name: go vet
+        run: go vet ./...
+      - name: go fmt
+        run: |
+          go fmt ./...
+          git diff --exit-code
+      - name: go test
+        run: go test ./...
+      - name: go build
+        run: go build ./...
