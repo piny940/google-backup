@@ -17,7 +17,7 @@ import (
 )
 
 func TestS3Put(t *testing.T) {
-	const s3FilePath = "../../test/files/s3"
+	const s3FilePath = "testfiles/s3"
 	const bucket = "test-bucket"
 
 	// ローカルのS3Mockに接続する

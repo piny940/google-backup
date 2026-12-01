@@ -8,7 +8,7 @@ import (
 )
 
 func TestExiftoolRun(t *testing.T) {
-	const exifFilePath = "../../test/files/exif"
+	const exifFilePath = "testfiles/exif"
 	suites := []struct {
 		name string
 		path string
