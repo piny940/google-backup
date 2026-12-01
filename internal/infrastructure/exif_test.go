@@ -3,7 +3,7 @@ package infrastructure
 import (
 	"bytes"
 	"os"
-	"path"
+	"path/filepath"
 	"testing"
 )
 
@@ -21,15 +21,12 @@ func TestExiftoolRun(t *testing.T) {
 	for _, suit := range suites {
 		t.Run(suit.name, func(t *testing.T) {
 			fileStorage := NewLocalFileStorage()
+			srcPath := filepath.Join(exifFilePath, suit.path, "src")
+			expectedPath := filepath.Join(exifFilePath, suit.path, "expected")
+			targetPath := filepath.Join(t.TempDir(), suit.path, "work")
 
 			// 実験ファイルを準備
-			if err := os.RemoveAll(path.Join(exifFilePath, suit.path, "out")); err != nil {
-				t.Fatalf("failed to remove out dir: %v", err)
-			}
-			if err := os.CopyFS(
-				path.Join(exifFilePath, suit.path, "out"),
-				os.DirFS(path.Join(exifFilePath, suit.path, "src")),
-			); err != nil {
+			if err := os.CopyFS(targetPath, os.DirFS(srcPath)); err != nil {
 				t.Fatalf("failed to copy test files: %v", err)
 			}
 
@@ -38,16 +35,16 @@ func TestExiftoolRun(t *testing.T) {
 			if err != nil {
 				t.Fatalf("failed to initialize ExifTool: %v", err)
 			}
-			if err := tool.Run(t.Context(), path.Join(exifFilePath, suit.path, "out")); err != nil {
+			if err := tool.Run(t.Context(), targetPath); err != nil {
 				t.Fatalf("failed to run ExifTool: %v", err)
 			}
 
 			// 想定と一致するかチェック
-			expectedFiles, err := fileStorage.ListFiles(t.Context(), path.Join(exifFilePath, suit.path, "expected"))
+			expectedFiles, err := fileStorage.ListFiles(t.Context(), expectedPath)
 			if err != nil {
 				t.Fatalf("failed to list expected files: %v", err)
 			}
-			actualFiles, err := fileStorage.ListFiles(t.Context(), path.Join(exifFilePath, suit.path, "out"))
+			actualFiles, err := fileStorage.ListFiles(t.Context(), targetPath)
 			if err != nil {
 				t.Fatalf("failed to list out files: %v", err)
 			}
@@ -55,11 +52,11 @@ func TestExiftoolRun(t *testing.T) {
 				t.Errorf("the number of out files is not equal to the number of expected files")
 			}
 			for _, filename := range actualFiles {
-				actual, err := os.ReadFile(path.Join(exifFilePath, suit.path, "out", filename))
+				actual, err := os.ReadFile(filepath.Join(targetPath, filename))
 				if err != nil {
 					t.Fatalf("failed to read actual file %s: %v", filename, err)
 				}
-				expected, err := os.ReadFile(path.Join(exifFilePath, suit.path, "expected", filename))
+				expected, err := os.ReadFile(filepath.Join(expectedPath, filename))
 				if err != nil {
 					t.Fatalf("failed to read expected file %s: %v", filename, err)
 				}
