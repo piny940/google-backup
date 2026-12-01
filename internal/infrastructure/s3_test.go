@@ -3,14 +3,17 @@ package infrastructure
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"os"
 	"path"
 	"slices"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager"
 	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager/types"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
 func TestS3Put(t *testing.T) {
@@ -47,6 +50,25 @@ func TestS3Put(t *testing.T) {
 			if err != nil {
 				t.Fatalf("failed to initialize S3Client: %v", err)
 			}
+
+			t.Cleanup(func() {
+				// t.Context()はCleanupの直前にキャンセルされる
+				ctx := context.WithoutCancel(t.Context())
+				cfg, err := config.LoadDefaultConfig(ctx)
+				if err != nil {
+					t.Errorf("failed to load AWS config: %v", err)
+					return
+				}
+				s3Client := s3.NewFromConfig(cfg, func(o *s3.Options) {
+					o.UsePathStyle = true
+				})
+				if _, err := s3Client.DeleteObject(ctx, &s3.DeleteObjectInput{
+					Bucket: aws.String(bucket),
+					Key:    aws.String(suit.path + ".zip"),
+				}); err != nil {
+					t.Errorf("failed to delete object: %v", err)
+				}
+			})
 
 			if err := client.Put(t.Context(), suit.path, suit.path); err != nil {
 				t.Fatalf("failed to put file: %v", err)
