@@ -17,29 +17,43 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
-const partSizeBytes = 64 * 1024 * 1024
+const partSizeBytes = 64 * 1024 * 1024 // 64MiB
 
 var _ domain.BackupStorage = (*S3Client)(nil)
 
 type S3Client struct {
 	LocalPath string
 
-	bucket   string
-	uploader *transfermanager.Client
+	bucket       string
+	checksumType types.ChecksumType
+	uploader     *transfermanager.Client
 }
 
-func NewS3Client(ctx context.Context, bucket, localPath string) (*S3Client, error) {
+type S3Options struct {
+	Bucket        string
+	LocalPath     string
+	UsePathStyle  bool
+	PartSizeBytes int64
+	ChecksumType  types.ChecksumType
+}
+
+func NewS3Client(ctx context.Context, opts S3Options) (*S3Client, error) {
 	cfg, err := config.LoadDefaultConfig(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("load AWS config: %w", err)
 	}
-	uploader := transfermanager.New(s3.NewFromConfig(cfg), func(o *transfermanager.Options) {
-		o.PartSizeBytes = partSizeBytes
+	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
+		o.UsePathStyle = opts.UsePathStyle
+	})
+	uploader := transfermanager.New(client, func(o *transfermanager.Options) {
+		o.PartSizeBytes = opts.PartSizeBytes
+		o.MultipartUploadThreshold = opts.PartSizeBytes
 	})
 	return &S3Client{
-		LocalPath: localPath,
-		bucket:    bucket,
-		uploader:  uploader,
+		LocalPath:    opts.LocalPath,
+		bucket:       opts.Bucket,
+		checksumType: opts.ChecksumType,
+		uploader:     uploader,
 	}, nil
 }
 
@@ -63,6 +77,7 @@ func (c *S3Client) Put(ctx context.Context, srcDir, destPath string) error {
 		Key:          aws.String(key),
 		Body:         pr,
 		StorageClass: types.StorageClassDeepArchive,
+		ChecksumType: c.checksumType,
 	})
 	// Unblock the writer if the upload stopped before reading everything.
 	pr.CloseWithError(err)
