@@ -20,6 +20,8 @@ func TestExiftoolRun(t *testing.T) {
 
 	for _, suit := range suites {
 		t.Run(suit.name, func(t *testing.T) {
+			fileStorage := NewLocalFileStorage()
+
 			// 実験ファイルを準備
 			if err := os.RemoveAll(path.Join(exifFilePath, suit.path, "out")); err != nil {
 				t.Fatalf("failed to remove out dir: %v", err)
@@ -32,20 +34,20 @@ func TestExiftoolRun(t *testing.T) {
 			}
 
 			// 実行
-			tool, err := NewExifTool(exifFilePath)
+			tool, err := NewExifTool(fileStorage)
 			if err != nil {
 				t.Fatalf("failed to initialize ExifTool: %v", err)
 			}
-			if err := tool.Run(t.Context(), path.Join(suit.path, "out")); err != nil {
+			if err := tool.Run(t.Context(), path.Join(exifFilePath, suit.path, "out")); err != nil {
 				t.Fatalf("failed to run ExifTool: %v", err)
 			}
 
 			// 想定と一致するかチェック
-			expectedFiles, err := listFiles(path.Join(exifFilePath, suit.path, "expected"))
+			expectedFiles, err := fileStorage.ListFiles(t.Context(), path.Join(exifFilePath, suit.path, "expected"))
 			if err != nil {
 				t.Fatalf("failed to list expected files: %v", err)
 			}
-			actualFiles, err := listFiles(path.Join(exifFilePath, suit.path, "out"))
+			actualFiles, err := fileStorage.ListFiles(t.Context(), path.Join(exifFilePath, suit.path, "out"))
 			if err != nil {
 				t.Fatalf("failed to list out files: %v", err)
 			}

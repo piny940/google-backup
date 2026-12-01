@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"math"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -52,38 +50,34 @@ var (
 var _ domain.Meta2Exif = (*ExifTool)(nil)
 
 type ExifTool struct {
-	LocalPath string
+	FileStorage domain.FileStorage
 
 	cmd string
 }
 
-func NewExifTool(localPath string) (*ExifTool, error) {
+func NewExifTool(fileStorage domain.FileStorage) (*ExifTool, error) {
 	path, err := exec.LookPath("exiftool")
 	if err != nil {
 		return nil, fmt.Errorf("find exiftool: %w", err)
 	}
-	return &ExifTool{LocalPath: localPath, cmd: path}, nil
+	return &ExifTool{FileStorage: fileStorage, cmd: path}, nil
 }
 
 func (e *ExifTool) Run(ctx context.Context, dir string) error {
-	root, err := filepath.Abs(filepath.Join(e.LocalPath, dir))
+	names, err := e.FileStorage.ListFiles(ctx, dir)
 	if err != nil {
-		return fmt.Errorf("resolve %s: %w", dir, err)
-	}
-	names, err := listFiles(root)
-	if err != nil {
-		return fmt.Errorf("list %s: %w", root, err)
+		return fmt.Errorf("list %s: %w", dir, err)
 	}
 	matched, unmatched, err := matchSidecars(names)
 	if err != nil {
-		return fmt.Errorf("match metadata in %s: %w", root, err)
+		return fmt.Errorf("match metadata in %s: %w", dir, err)
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(matched)) {
-		sidecar := filepath.Join(root, name)
+		sidecar := filepath.Join(dir, name)
 		var media []string
 		for _, m := range matched[name] {
-			media = append(media, filepath.Join(root, m))
+			media = append(media, filepath.Join(dir, m))
 		}
 		if err := e.embedSidecar(ctx, sidecar, media); err != nil {
 			return fmt.Errorf("embed %s: %w", sidecar, err)
@@ -93,29 +87,15 @@ func (e *ExifTool) Run(ctx context.Context, dir string) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := os.Remove(filepath.Join(root, name)); err != nil {
+		if err := e.FileStorage.Remove(filepath.Join(dir, name)); err != nil {
 			return fmt.Errorf("delete metadata: %w", err)
 		}
 	}
 	return nil
 }
 
-func listFiles(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, err
-	}
-	var names []string
-	for _, entry := range entries {
-		if entry.Type().IsRegular() {
-			names = append(names, entry.Name())
-		}
-	}
-	return names, nil
-}
-
 func (e *ExifTool) embedSidecar(ctx context.Context, sidecar string, media []string) error {
-	meta, err := readTakeoutMeta(sidecar)
+	meta, err := e.readTakeoutMeta(sidecar)
 	if err != nil {
 		return err
 	}
@@ -135,7 +115,7 @@ func (e *ExifTool) embedSidecar(ctx context.Context, sidecar string, media []str
 	if keep {
 		return nil
 	}
-	if err := os.Remove(sidecar); err != nil {
+	if err := e.FileStorage.Remove(sidecar); err != nil {
 		return fmt.Errorf("delete metadata: %w", err)
 	}
 	return nil
@@ -154,7 +134,7 @@ func (e *ExifTool) embed(ctx context.Context, path string, meta *takeoutMeta) (w
 	}
 
 	if canonicalExtension(strings.TrimPrefix(filepath.Ext(path), ".")) != ext {
-		renamed, renameErr := renameExtension(path, actualExt)
+		renamed, renameErr := e.renameExtension(path, actualExt)
 		if renameErr != nil {
 			return false, renameErr
 		}
@@ -162,7 +142,7 @@ func (e *ExifTool) embed(ctx context.Context, path string, meta *takeoutMeta) (w
 		path = renamed
 		defer func() {
 			if err != nil {
-				err = errors.Join(err, os.Rename(renamed, original))
+				err = errors.Join(err, e.FileStorage.Rename(renamed, original))
 			}
 		}()
 	}
@@ -181,8 +161,12 @@ func (e *ExifTool) writeMissing(ctx context.Context, path string, current tagVal
 	if len(b.args) == 0 {
 		return nil
 	}
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return fmt.Errorf("resolve %s: %w", path, err)
+	}
 	args := append([]string{"-n", "-overwrite_original"}, b.args...)
-	if _, err := e.exec(ctx, append(args, path)...); err != nil {
+	if _, err := e.exec(ctx, append(args, absPath)...); err != nil {
 		return err
 	}
 	stored, err := e.read(ctx, path)
@@ -198,6 +182,10 @@ func (e *ExifTool) writeMissing(ctx context.Context, path string, current tagVal
 }
 
 func (e *ExifTool) read(ctx context.Context, path string) (tagValues, error) {
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return nil, fmt.Errorf("resolve %s: %w", path, err)
+	}
 	out, execErr := e.exec(ctx, "-j", "-n", "-G0",
 		"-File:FileTypeExtension", "-ExifTool:Error",
 		"-EXIF:DateTimeOriginal", "-EXIF:OffsetTimeOriginal",
@@ -209,7 +197,7 @@ func (e *ExifTool) read(ctx context.Context, path string) (tagValues, error) {
 		"-XMP-iptcExt:PersonInImage", "-XMP-xmp:Rating",
 		"-QuickTime:CreateDate", "-QuickTime:TrackCreateDate", "-QuickTime:MediaCreateDate",
 		"-QuickTime:CreationDate", "-QuickTime:GPSCoordinates", "-QuickTime:Description",
-		path)
+		absPath)
 
 	var files []tagValues
 	if err := json.Unmarshal(out, &files); err != nil || len(files) != 1 {
@@ -358,21 +346,21 @@ func canonicalExtension(ext string) string {
 	return ext
 }
 
-func renameExtension(path, ext string) (string, error) {
+func (e *ExifTool) renameExtension(path, ext string) (string, error) {
 	stem := strings.TrimSuffix(path, filepath.Ext(path))
 	for i := 0; ; i++ {
 		candidate := stem + "." + ext
 		if i > 0 {
 			candidate = fmt.Sprintf("%s_%d.%s", stem, i, ext)
 		}
-		_, err := os.Lstat(candidate)
-		if err == nil {
-			continue
-		}
-		if !errors.Is(err, fs.ErrNotExist) {
+		exists, err := e.FileStorage.Exists(candidate)
+		if err != nil {
 			return "", fmt.Errorf("check %s: %w", candidate, err)
 		}
-		if err := os.Rename(path, candidate); err != nil {
+		if exists {
+			continue
+		}
+		if err := e.FileStorage.Rename(path, candidate); err != nil {
 			return "", fmt.Errorf("correct extension: %w", err)
 		}
 		return candidate, nil
@@ -400,8 +388,8 @@ type takeoutMeta struct {
 	takenUnix int64
 }
 
-func readTakeoutMeta(path string) (*takeoutMeta, error) {
-	data, err := os.ReadFile(path)
+func (e *ExifTool) readTakeoutMeta(path string) (*takeoutMeta, error) {
+	data, err := e.FileStorage.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read metadata: %w", err)
 	}

@@ -1,12 +1,9 @@
 package infrastructure
 
 import (
-	"archive/zip"
 	"context"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 
 	"google-backup/internal/domain"
 
@@ -22,7 +19,7 @@ const partSizeBytes = 64 * 1024 * 1024 // 64MiB
 var _ domain.BackupStorage = (*S3Client)(nil)
 
 type S3Client struct {
-	LocalPath string
+	FileStorage domain.FileStorage
 
 	bucket       string
 	checksumType types.ChecksumType
@@ -31,7 +28,7 @@ type S3Client struct {
 
 type S3Options struct {
 	Bucket        string
-	LocalPath     string
+	FileStorage   domain.FileStorage
 	UsePathStyle  bool
 	PartSizeBytes int64
 	ChecksumType  types.ChecksumType
@@ -50,17 +47,16 @@ func NewS3Client(ctx context.Context, opts S3Options) (*S3Client, error) {
 		o.MultipartUploadThreshold = opts.PartSizeBytes
 	})
 	return &S3Client{
-		LocalPath:    opts.LocalPath,
+		FileStorage:  opts.FileStorage,
 		bucket:       opts.Bucket,
 		checksumType: opts.ChecksumType,
 		uploader:     uploader,
 	}, nil
 }
 
-// Put compresses LocalPath/srcDir and uploads it as destPath.zip while the
+// Put compresses srcDir and uploads it as destPath.zip while the
 // archive is still being written.
 func (c *S3Client) Put(ctx context.Context, srcDir, destPath string) error {
-	src := filepath.Join(c.LocalPath, srcDir)
 	key := destPath + ".zip"
 
 	pr, pw := io.Pipe()
@@ -69,7 +65,7 @@ func (c *S3Client) Put(ctx context.Context, srcDir, destPath string) error {
 		defer close(done)
 		// Passing a failure to the reader aborts the upload, so a truncated
 		// archive is never stored.
-		pw.CloseWithError(writeZip(pw, src))
+		pw.CloseWithError(c.FileStorage.WriteZip(pw, srcDir))
 	}()
 
 	_, err := c.uploader.UploadObject(ctx, &transfermanager.UploadObjectInput{
@@ -84,15 +80,7 @@ func (c *S3Client) Put(ctx context.Context, srcDir, destPath string) error {
 	<-done
 
 	if err != nil {
-		return fmt.Errorf("back up %s to s3://%s/%s: %w", src, c.bucket, key, err)
+		return fmt.Errorf("back up %s to s3://%s/%s: %w", srcDir, c.bucket, key, err)
 	}
 	return nil
-}
-
-func writeZip(w io.Writer, dir string) error {
-	zw := zip.NewWriter(w)
-	if err := zw.AddFS(os.DirFS(dir)); err != nil {
-		return fmt.Errorf("compress %s: %w", dir, err)
-	}
-	return zw.Close()
 }

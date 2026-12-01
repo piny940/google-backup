@@ -38,9 +38,11 @@ func TestS3Put(t *testing.T) {
 
 	for _, suit := range suites {
 		t.Run(suit.name, func(t *testing.T) {
+			fileStorage := NewLocalFileStorage()
+
 			client, err := NewS3Client(t.Context(), S3Options{
 				Bucket:        bucket,
-				LocalPath:     s3FilePath,
+				FileStorage:   fileStorage,
 				UsePathStyle:  true,
 				PartSizeBytes: 5 * 1024 * 1024, // 5MiB
 				// S3MockはHTTP接続だとUploadPartの応答にチェックサムを返さず、
@@ -70,7 +72,7 @@ func TestS3Put(t *testing.T) {
 				}
 			})
 
-			if err := client.Put(t.Context(), suit.path, suit.path); err != nil {
+			if err := client.Put(t.Context(), path.Join(s3FilePath, suit.path), suit.path); err != nil {
 				t.Fatalf("failed to put file: %v", err)
 			}
 
@@ -103,11 +105,11 @@ func TestS3Put(t *testing.T) {
 
 			// アップロードしたファイルと一致するかチェック
 			srcPath := path.Join(s3FilePath, suit.path)
-			expectedFiles, err := listFiles(srcPath)
+			expectedFiles, err := fileStorage.ListFiles(t.Context(), srcPath)
 			if err != nil {
 				t.Fatalf("failed to list expected files: %v", err)
 			}
-			actualFiles, err := listFiles(outPath)
+			actualFiles, err := fileStorage.ListFiles(t.Context(), outPath)
 			if err != nil {
 				t.Fatalf("failed to list actual files: %v", err)
 			}
