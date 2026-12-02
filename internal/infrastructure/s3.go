@@ -62,7 +62,7 @@ func (c *S3Client) Put(ctx context.Context, srcDir, destPath string) error {
 		defer close(done)
 		// Passing a failure to the reader aborts the upload, so a truncated
 		// archive is never stored.
-		pw.CloseWithError(c.FileStorage.WriteZip(pw, srcDir))
+		pw.CloseWithError(c.FileStorage.Zip(pw, srcDir))
 	}()
 
 	_, err := c.uploader.UploadObject(ctx, &transfermanager.UploadObjectInput{

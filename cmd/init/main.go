@@ -50,6 +50,6 @@ func run() error {
 		return fmt.Errorf("initialize S3 client: %w", err)
 	}
 
-	u := usecase.NewBackupUsecase(meta2Exif, backupStorage, fileStorage)
+	u := usecase.NewBackupUsecase(meta2Exif, backupStorage, fileStorage, nil)
 	return u.BackupPhotoTakeout(ctx, os.Args[1], destPath)
 }

@@ -64,3 +64,5 @@ terraform.rc
 
 out/
 tmp/
+.env
+google_client_credential.json

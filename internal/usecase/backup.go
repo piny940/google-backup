@@ -5,14 +5,18 @@ import (
 	"fmt"
 	"google-backup/internal/domain"
 	"log/slog"
+	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"strings"
 )
 
 type BackupUsecase struct {
-	Meta2Exif     IMeta2Exif
-	BackupStorage domain.BackupStorage
-	FileStorage   domain.FileStorage
+	Meta2Exif      IMeta2Exif
+	BackupStorage  domain.BackupStorage
+	FileStorage    domain.FileStorage
+	TakeoutStorage domain.TakeoutStorage
 }
 
 type IBackupUsecase interface {
@@ -23,12 +27,72 @@ func NewBackupUsecase(
 	meta2Exif IMeta2Exif,
 	backupStorage domain.BackupStorage,
 	fileStorage domain.FileStorage,
+	takeoutStorage domain.TakeoutStorage,
 ) *BackupUsecase {
 	return &BackupUsecase{
-		Meta2Exif:     meta2Exif,
-		BackupStorage: backupStorage,
-		FileStorage:   fileStorage,
+		Meta2Exif:      meta2Exif,
+		BackupStorage:  backupStorage,
+		FileStorage:    fileStorage,
+		TakeoutStorage: takeoutStorage,
 	}
+}
+
+const takeoutFolder = "Takeout"
+
+func (u *BackupUsecase) Backup(ctx context.Context, destPath string) error {
+	var takeoutRegexp = regexp.MustCompile("^takeout-20[0-9]{6}T[0-9]{6}Z-[0-9]+-[0-9]{3}[.]zip$")
+	files, err := u.TakeoutStorage.ListFiles(ctx, takeoutFolder)
+	if err != nil {
+		return fmt.Errorf("failed to list files in Takeout/: %w", err)
+	}
+	takeoutFiles := make([]string, 0)
+	for _, filename := range files {
+		if takeoutRegexp.MatchString(filename) {
+			takeoutFiles = append(takeoutFiles, filename)
+		}
+	}
+	if len(takeoutFiles) > 1 {
+		return fmt.Errorf("the number of takeout files > 1. only one takeout file is supported")
+	}
+	takeoutPath, err := u.downloadTakeout(ctx, takeoutFiles[0])
+	if err != nil {
+		return fmt.Errorf("failed to download takeout: %w", err)
+	}
+	if err := u.BackupPhotoTakeout(ctx, takeoutPath, destPath); err != nil {
+		return fmt.Errorf("failed to backup photo takeout: %w", err)
+	}
+	return nil
+}
+
+func (u *BackupUsecase) downloadTakeout(ctx context.Context, filename string) (path string, err error) {
+	workDir := filepath.Join(os.TempDir(), "google-backup")
+	if err := os.MkdirAll(workDir, 0o755); err != nil {
+		return "", fmt.Errorf("failed to create work directory: %w", err)
+	}
+	zipPath := filepath.Join(workDir, filename)
+	takeoutFile, err := os.Create(zipPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to create takeout file: %w", err)
+	}
+	defer takeoutFile.Close()
+	if err := u.TakeoutStorage.Download(ctx, filepath.Join(takeoutFolder, filename), takeoutFile); err != nil {
+		return "", fmt.Errorf("failed to download takeout file: %w", err)
+	}
+	info, err := takeoutFile.Stat()
+	if err != nil {
+		return "", fmt.Errorf("failed to stat takeout file: %w", err)
+	}
+	extractDir := filepath.Join(workDir, strings.TrimSuffix(filename, ".zip"))
+	if err := u.FileStorage.Unzip(takeoutFile, info.Size(), extractDir); err != nil {
+		return "", fmt.Errorf("failed to unzip takeout file: %w", err)
+	}
+	if err := takeoutFile.Close(); err != nil {
+		return "", fmt.Errorf("failed to close takeout file: %w", err)
+	}
+	if err := u.FileStorage.Remove(zipPath); err != nil {
+		return "", fmt.Errorf("failed to remove takeout file: %w", err)
+	}
+	return filepath.Join(extractDir, takeoutFolder), nil
 }
 
 func (u *BackupUsecase) BackupPhotoTakeout(ctx context.Context, takeoutPath, destPath string) error {

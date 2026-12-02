@@ -55,6 +55,11 @@ type Geo struct {
 	Longitude float64
 	Altitude  float64
 }
+type TakeoutStorage interface {
+	ListFiles(ctx context.Context, dir string) ([]string, error)
+	Download(ctx context.Context, filename string, w io.Writer) error
+	Remove(ctx context.Context, filename string) error
+}
 type FileStorage interface {
 	ListDirs(ctx context.Context, dir string) ([]string, error)
 	ListFiles(ctx context.Context, dir string) ([]string, error)
@@ -62,5 +67,6 @@ type FileStorage interface {
 	Remove(name string) error
 	Rename(oldName, newName string) error
 	Exists(name string) (bool, error)
-	WriteZip(w io.Writer, dir string) error
+	Zip(w io.Writer, dir string) error
+	Unzip(r io.ReaderAt, size int64, destDir string) error
 }
