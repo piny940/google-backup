@@ -19,21 +19,53 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"google.golang.org/api/drive/v3"
+	"google.golang.org/api/option"
 )
 
 const testBucket = "test-bucket"
 
-func TestBackupPhotoTakeout(t *testing.T) {
-	const srcFilePath = "testfiles/backup/src"
-	const expectedFilePath = "testfiles/backup/expected"
+func TestBackup(t *testing.T) {
+	setupS3mock(t)
 
-	// ローカルのS3Mockに接続する
-	t.Setenv("AWS_ENDPOINT_URL_S3", "http://localhost:9090")
-	t.Setenv("AWS_IGNORE_CONFIGURED_ENDPOINT_URLS", "false")
-	t.Setenv("AWS_REGION", "us-east-1")
-	t.Setenv("AWS_ACCESS_KEY_ID", "dummy")
-	t.Setenv("AWS_SECRET_ACCESS_KEY", "dummy")
-	t.Setenv("AWS_SESSION_TOKEN", "")
+	fileStorage := infrastructure.NewLocalFileStorage()
+	exifTool, err := infrastructure.NewExifTool()
+	if err != nil {
+		t.Fatalf("failed to initialize exiftool: %v", err)
+	}
+	meta2Exif := NewMeta2ExifUsecase(exifTool, fileStorage, false)
+	backupStorage, err := infrastructure.NewS3Client(t.Context(), infrastructure.S3Options{
+		Bucket:        testBucket,
+		FileStorage:   fileStorage,
+		UsePathStyle:  true,
+		PartSizeBytes: 5 * 1024 * 1024,
+	})
+	if err != nil {
+		t.Fatalf("failed to initialize S3Client: %v", err)
+	}
+	driveClient, err := infrastructure.NewGoogleDriveClient(t.Context())
+	if err != nil {
+		t.Fatalf("failed to initialize GoogleDriveClient: %v", err)
+	}
+	u := NewBackupUsecase(meta2Exif, backupStorage, fileStorage, driveClient)
+	client := newTestS3Client(t)
+
+	service, err := drive.NewService(t.Context(), option.WithScopes(drive.DriveScope))
+	if err != nil {
+		t.Fatalf("failed to create Google Drive service: %v", err)
+	}
+	folders, err := service.Files.List().
+		Q("'root' in parents and name = 'Takeout' and mimeType = 'application/vnd.google-apps.folder' and trashed = false").
+		Fields("files(id)").
+		Context(t.Context()).
+		Do()
+	if err != nil {
+		t.Fatalf("failed to find Takeout folder: %v", err)
+	}
+	if len(folders.Files) != 1 {
+		t.Fatalf("expected one Takeout folder, found %d", len(folders.Files))
+	}
+	takeoutFolderID := folders.Files[0].Id
 
 	suites := []struct {
 		name string
@@ -44,6 +76,93 @@ func TestBackupPhotoTakeout(t *testing.T) {
 
 	for _, suit := range suites {
 		t.Run(suit.name, func(t *testing.T) {
+			srcFilePath := filepath.Join("testfiles/backup", suit.path, "src")
+			expectedFilePath := filepath.Join("testfiles/backup", suit.path, "expected")
+
+			tmpDir := t.TempDir()
+			zipPath := filepath.Join(tmpDir, "takeout.zip")
+			outPath := filepath.Join(tmpDir, "out")
+			prefix := suit.path + "/"
+
+			// 実験で使うTakeoutのzipファイルをアップロード
+			zipFile, err := os.Create(zipPath)
+			if err != nil {
+				t.Fatalf("failed to create zip file: %v", err)
+			}
+			defer zipFile.Close()
+			if err := fileStorage.Zip(zipFile, filepath.Join(srcFilePath, suit.path)); err != nil {
+				t.Fatalf("failed to zip test files: %v", err)
+			}
+			if _, err := zipFile.Seek(0, io.SeekStart); err != nil {
+				t.Fatalf("failed to seek zip file: %v", err)
+			}
+			if _, err := service.Files.Create(&drive.File{
+				Name:    "takeout-20261202T203049Z-3-011.zip",
+				Parents: []string{takeoutFolderID},
+			}).Media(zipFile).Context(t.Context()).Do(); err != nil {
+				t.Fatalf("failed to upload takeout: %v", err)
+			}
+
+			t.Cleanup(func() {
+				ctx := context.WithoutCancel(t.Context())
+				keys, err := listKeys(ctx, client, prefix)
+				if err != nil {
+					t.Errorf("failed to list objects: %v", err)
+					return
+				}
+				for _, key := range keys {
+					if _, err := client.DeleteObject(ctx, &s3.DeleteObjectInput{
+						Bucket: aws.String(testBucket),
+						Key:    aws.String(key),
+					}); err != nil {
+						t.Errorf("failed to delete object %s: %v", key, err)
+					}
+				}
+			})
+
+			if err := u.Backup(t.Context(), suit.path); err != nil {
+				t.Fatalf("failed to back up: %v", err)
+			}
+
+			downloadAndExtract(t, client, prefix, outPath)
+			assertSameDir(t, filepath.Join(expectedFilePath, suit.path), outPath)
+		})
+	}
+}
+
+func TestBackupPhotoTakeout(t *testing.T) {
+	setupS3mock(t)
+
+	fileStorage := infrastructure.NewLocalFileStorage()
+	exifTool, err := infrastructure.NewExifTool()
+	if err != nil {
+		t.Fatalf("failed to initialize exiftool: %v", err)
+	}
+	meta2Exif := NewMeta2ExifUsecase(exifTool, fileStorage, false)
+	backupStorage, err := infrastructure.NewS3Client(t.Context(), infrastructure.S3Options{
+		Bucket:        testBucket,
+		FileStorage:   fileStorage,
+		UsePathStyle:  true,
+		PartSizeBytes: 5 * 1024 * 1024, // 5MiB
+	})
+	if err != nil {
+		t.Fatalf("failed to initialize S3Client: %v", err)
+	}
+	u := NewBackupUsecase(meta2Exif, backupStorage, fileStorage, nil)
+	client := newTestS3Client(t)
+
+	suites := []struct {
+		name string
+		path string
+	}{
+		{"Simple", "simple"},
+	}
+
+	for _, suit := range suites {
+		t.Run(suit.name, func(t *testing.T) {
+			srcFilePath := filepath.Join("testfiles/backup", suit.path, "src")
+			expectedFilePath := filepath.Join("testfiles/backup", suit.path, "expected")
+
 			tmpDir := t.TempDir()
 			takeoutPath := filepath.Join(tmpDir, "Takeout")
 			outPath := filepath.Join(tmpDir, "out")
@@ -55,24 +174,6 @@ func TestBackupPhotoTakeout(t *testing.T) {
 				t.Fatalf("failed to copy test files: %v", err)
 			}
 
-			fileStorage := infrastructure.NewLocalFileStorage()
-			exifTool, err := infrastructure.NewExifTool()
-			if err != nil {
-				t.Fatalf("failed to initialize exiftool: %v", err)
-			}
-			meta2Exif := NewMeta2ExifUsecase(exifTool, fileStorage, false)
-			backupStorage, err := infrastructure.NewS3Client(t.Context(), infrastructure.S3Options{
-				Bucket:        testBucket,
-				FileStorage:   fileStorage,
-				UsePathStyle:  true,
-				PartSizeBytes: 5 * 1024 * 1024, // 5MiB
-			})
-			if err != nil {
-				t.Fatalf("failed to initialize S3Client: %v", err)
-			}
-			u := NewBackupUsecase(meta2Exif, backupStorage, fileStorage, nil)
-
-			client := newTestS3Client(t)
 			t.Cleanup(func() {
 				// t.Context()はCleanupの直前にキャンセルされる
 				ctx := context.WithoutCancel(t.Context())
@@ -249,4 +350,16 @@ func assertSameDir(t *testing.T, expectedDir, actualDir string) {
 			t.Errorf("actual file is not equal to expected file: %s", rel)
 		}
 	}
+}
+
+func setupS3mock(t *testing.T) {
+	t.Helper()
+
+	// ローカルのS3Mockに接続する
+	t.Setenv("AWS_ENDPOINT_URL_S3", "http://localhost:9090")
+	t.Setenv("AWS_IGNORE_CONFIGURED_ENDPOINT_URLS", "false")
+	t.Setenv("AWS_REGION", "us-east-1")
+	t.Setenv("AWS_ACCESS_KEY_ID", "dummy")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "dummy")
+	t.Setenv("AWS_SESSION_TOKEN", "")
 }
