@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"math"
 	"os/exec"
@@ -45,22 +46,31 @@ var (
 	}
 
 	indexPattern = regexp.MustCompile(`^(.*)\((\d+)\)$`)
+
+	trivialErrors = []string{"RIFF format error"}
 )
+
+func isTrivialError(err error) bool {
+	return err != nil && slices.ContainsFunc(trivialErrors, func(s string) bool {
+		return strings.Contains(err.Error(), s)
+	})
+}
 
 var _ domain.Meta2Exif = (*ExifTool)(nil)
 
 type ExifTool struct {
-	FileStorage domain.FileStorage
+	FileStorage       domain.FileStorage
+	SkipTrivialErrors bool
 
 	cmd string
 }
 
-func NewExifTool(fileStorage domain.FileStorage) (*ExifTool, error) {
+func NewExifTool(fileStorage domain.FileStorage, skipTrivialErrors bool) (*ExifTool, error) {
 	path, err := exec.LookPath("exiftool")
 	if err != nil {
 		return nil, fmt.Errorf("find exiftool: %w", err)
 	}
-	return &ExifTool{FileStorage: fileStorage, cmd: path}, nil
+	return &ExifTool{FileStorage: fileStorage, cmd: path, SkipTrivialErrors: skipTrivialErrors}, nil
 }
 
 func (e *ExifTool) Run(ctx context.Context, dir string) error {
@@ -141,13 +151,18 @@ func (e *ExifTool) embed(ctx context.Context, path string, meta *takeoutMeta) (w
 		original := path
 		path = renamed
 		defer func() {
-			if err != nil {
+			if err != nil || !written {
+				// エラー時はファイル名を元に戻す
 				err = errors.Join(err, e.FileStorage.Rename(renamed, original))
 			}
 		}()
 	}
 
 	err = e.writeMissing(ctx, path, current, meta, isVideo)
+	if e.SkipTrivialErrors && isTrivialError(err) {
+		slog.Warn(fmt.Sprintf("error occurred, skipping: %v", err))
+		return false, nil
+	}
 	return err == nil, err
 }
 

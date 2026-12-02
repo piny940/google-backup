@@ -56,7 +56,7 @@ func TestBackupPhotoTakeout(t *testing.T) {
 			}
 
 			fileStorage := infrastructure.NewLocalFileStorage()
-			meta2Exif, err := infrastructure.NewExifTool(fileStorage)
+			meta2Exif, err := infrastructure.NewExifTool(fileStorage, false)
 			if err != nil {
 				t.Fatalf("failed to initialize meta2Exif: %v", err)
 			}

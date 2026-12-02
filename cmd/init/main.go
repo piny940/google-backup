@@ -36,7 +36,7 @@ func run() error {
 	destPath := time.Now().Format(time.DateOnly)
 
 	fileStorage := infrastructure.NewLocalFileStorage()
-	meta2Exif, err := infrastructure.NewExifTool(fileStorage)
+	meta2Exif, err := infrastructure.NewExifTool(fileStorage, false)
 	if err != nil {
 		return fmt.Errorf("initialize exiftool: %w", err)
 	}

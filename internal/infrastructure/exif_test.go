@@ -23,6 +23,7 @@ func TestExiftoolRun(t *testing.T) {
 		{"ファイル名に重複があっても正常に解決される", "duplicate-filename"},
 		{"ファイルの拡張子が実際のファイル形式と違う場合は付け替えられる", "rename-ext"},
 		{"ファイルの拡張子が実際のファイル形式と違って、改名後ファイル名が重複した場合、suffixがつけられる", "rename-ext-duplicate"},
+		{"RIFFが破損してても無視する", "RIFF-broken"},
 	}
 
 	for _, suit := range suites {
@@ -38,7 +39,7 @@ func TestExiftoolRun(t *testing.T) {
 			}
 
 			// 実行
-			tool, err := NewExifTool(fileStorage)
+			tool, err := NewExifTool(fileStorage, true)
 			if err != nil {
 				t.Fatalf("failed to initialize ExifTool: %v", err)
 			}
