@@ -39,6 +39,12 @@ jobs:
         run: |
           go fmt ./...
           git diff --exit-code
+      - name: Set up Google credentials
+        env:
+          GOOGLE_OAUTH_CREDENTIAL: ${{ secrets.GOOGLE_OAUTH_CREDENTIAL }}
+        run: |
+          printf '%s' "$GOOGLE_OAUTH_CREDENTIAL" > "$RUNNER_TEMP/google_credentials.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/google_credentials.json" >> "$GITHUB_ENV"
       - name: go test
         run: go test ./...
       - name: go build
