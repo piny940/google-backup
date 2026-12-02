@@ -16,6 +16,7 @@ func TestExiftoolRun(t *testing.T) {
 		{"EXIFが正常に書き込まれる", "simple"},
 		{"すでにあるEXIFは上書きしない", "no-override"},
 		{"対応する写真がないJSONは削除する", "unused-json"},
+		{"XMPタグが重複していてもエラーが発生しない", "duplicate-xmp"},
 	}
 
 	for _, suit := range suites {

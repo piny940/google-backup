@@ -193,8 +193,7 @@ func (e *ExifTool) read(ctx context.Context, path string) (tagValues, error) {
 		"-EXIF:GPSLatitude", "-EXIF:GPSLatitudeRef",
 		"-EXIF:GPSLongitude", "-EXIF:GPSLongitudeRef",
 		"-EXIF:GPSAltitude", "-EXIF:GPSAltitudeRef",
-		"-EXIF:ImageDescription", "-XMP-dc:Description",
-		"-XMP-iptcExt:PersonInImage", "-XMP-xmp:Rating",
+		"-EXIF:ImageDescription",
 		"-QuickTime:CreateDate", "-QuickTime:TrackCreateDate", "-QuickTime:MediaCreateDate",
 		"-QuickTime:CreationDate", "-QuickTime:GPSCoordinates", "-QuickTime:Description",
 		absPath)
@@ -255,22 +254,6 @@ func (b *tagBuilder) add(tag, value, key string) {
 	b.keys = append(b.keys, key)
 }
 
-func (b *tagBuilder) addCommon(current tagValues, meta *takeoutMeta) {
-	if meta.description() != "" && !current.has("XMP:Description") {
-		b.add("XMP-dc:Description", meta.description(), "XMP:Description")
-	}
-	if !current.has("XMP:PersonInImage") {
-		for _, p := range meta.People {
-			if name := strings.TrimSpace(p.Name); name != "" {
-				b.add("XMP-iptcExt:PersonInImage", name, "XMP:PersonInImage")
-			}
-		}
-	}
-	if meta.Favorited && !current.has("XMP:Rating") {
-		b.add("XMP-xmp:Rating", "5", "XMP:Rating")
-	}
-}
-
 func imageTags(current tagValues, meta *takeoutMeta) tagBuilder {
 	var b tagBuilder
 	if taken, ok := meta.takenAt(); ok {
@@ -306,7 +289,6 @@ func imageTags(current tagValues, meta *takeoutMeta) tagBuilder {
 	if meta.description() != "" && !current.has("EXIF:ImageDescription") {
 		b.add("EXIF:ImageDescription", meta.description(), "EXIF:ImageDescription")
 	}
-	b.addCommon(current, meta)
 	return b
 }
 
@@ -330,7 +312,6 @@ func videoTags(current tagValues, meta *takeoutMeta) tagBuilder {
 	if meta.description() != "" && !current.has("QuickTime:Description") {
 		b.add("Keys:Description", meta.description(), "QuickTime:Description")
 	}
-	b.addCommon(current, meta)
 	return b
 }
 
@@ -380,10 +361,6 @@ type takeoutMeta struct {
 	} `json:"photoTakenTime"`
 	GeoData     takeoutGeo `json:"geoData"`
 	GeoDataExif takeoutGeo `json:"geoDataExif"`
-	People      []struct {
-		Name string `json:"name"`
-	} `json:"people"`
-	Favorited bool `json:"favorited"`
 
 	takenUnix int64
 }
