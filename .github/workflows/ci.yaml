@@ -9,6 +9,9 @@ on:
 jobs:
   go-test:
     runs-on: ubuntu-latest
+    concurrency:
+      group: go-test
+      cancel-in-progress: false
     services:
       s3mock:
         image: adobe/s3mock:5.2.3
