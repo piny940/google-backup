@@ -1,0 +1,32 @@
+{
+  "title": "ringo.png",
+  "description": "",
+  "imageViews": "44",
+  "creationTime": {
+    "timestamp": "1734500547",
+    "formatted": "2024/12/18 5:42:27 UTC"
+  },
+  "photoTakenTime": {
+    "timestamp": "1734500533",
+    "formatted": "2024/12/18 5:42:13 UTC"
+  },
+  "geoData": {
+    "latitude": 0.0,
+    "longitude": 0.0,
+    "altitude": 0.0,
+    "latitudeSpan": 0.0,
+    "longitudeSpan": 0.0
+  },
+  "url": "https://photos.google.com/photo/AF1QipP4moRZOm2qsjVROlwoxuf7eUxqGS6z-0as7dYi",
+  "googlePhotosOrigin": {
+    "mobileUpload": {
+      "deviceFolder": {
+        "localFolderName": ""
+      },
+      "deviceType": "ANDROID_PHONE"
+    }
+  },
+  "appSource": {
+    "androidPackageName": "com.google.android.apps.docs"
+  }
+}

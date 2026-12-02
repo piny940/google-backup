@@ -19,6 +19,8 @@ func TestExiftoolRun(t *testing.T) {
 		{"対応する写真がないJSONは削除する", "unused-json"},
 		{"XMPタグが重複していてもエラーが発生しない", "duplicate-xmp"},
 		{"PersonInImageは書き込まない", "person-in-image"},
+		{"動画に撮影日時、場所が書き込まれる", "video"},
+		{"ファイル名に重複があっても正常に解決される", "duplicate-filename"},
 	}
 
 	for _, suit := range suites {
