@@ -61,6 +61,9 @@ func (u *BackupUsecase) Backup(ctx context.Context, destPath string) error {
 	if err := u.BackupPhotoTakeout(ctx, takeoutPath, destPath); err != nil {
 		return fmt.Errorf("failed to backup photo takeout: %w", err)
 	}
+	if err := u.TakeoutStorage.Remove(ctx, filepath.Join(takeoutFolder, takeoutFiles[0])); err != nil {
+		return fmt.Errorf("failed to remove takeout from drive: %w", err)
+	}
 	return nil
 }
 
