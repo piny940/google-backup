@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"google-backup/internal/domain"
+	"log/slog"
 	"path"
 	"path/filepath"
 )
@@ -43,9 +44,11 @@ func (u *BackupUsecase) BackupPhotoTakeout(ctx context.Context, takeoutPath, des
 			return err
 		}
 		dir := filepath.Join(photoPath, name)
+		slog.Info(fmt.Sprintf("start meta2exif of %s", dir))
 		if err := u.Meta2Exif.Run(ctx, dir); err != nil {
 			return fmt.Errorf("restore exif in %s: %w", dir, err)
 		}
+		slog.Info(fmt.Sprintf("start upload of %s", dir))
 		if err := u.BackupStorage.Put(ctx, dir, path.Join(destPath, name)); err != nil {
 			return fmt.Errorf("back up %s: %w", dir, err)
 		}
