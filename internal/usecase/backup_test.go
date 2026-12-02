@@ -24,8 +24,8 @@ import (
 const testBucket = "test-bucket"
 
 func TestBackupPhotoTakeout(t *testing.T) {
-	const srcFilePath = "testfiles/src"
-	const expectedFilePath = "testfiles/expected"
+	const srcFilePath = "testfiles/backup/src"
+	const expectedFilePath = "testfiles/backup/expected"
 
 	// ローカルのS3Mockに接続する
 	t.Setenv("AWS_ENDPOINT_URL_S3", "http://localhost:9090")
