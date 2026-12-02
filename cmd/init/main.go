@@ -36,10 +36,11 @@ func run() error {
 	destPath := time.Now().Format(time.DateOnly)
 
 	fileStorage := infrastructure.NewLocalFileStorage()
-	meta2Exif, err := infrastructure.NewExifTool(fileStorage, false)
+	exifTool, err := infrastructure.NewExifTool()
 	if err != nil {
 		return fmt.Errorf("initialize exiftool: %w", err)
 	}
+	meta2Exif := usecase.NewMeta2ExifUsecase(exifTool, fileStorage, false)
 	backupStorage, err := infrastructure.NewS3Client(ctx, infrastructure.S3Options{
 		Bucket:        bucket,
 		FileStorage:   fileStorage,

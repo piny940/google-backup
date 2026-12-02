@@ -1,14 +1,16 @@
-package infrastructure
+package usecase
 
 import (
 	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"google-backup/internal/infrastructure"
 )
 
-func TestExiftoolRun(t *testing.T) {
-	const exifFilePath = "testfiles/exif"
+func TestMeta2ExifRun(t *testing.T) {
+	const exifFilePath = "testfiles/meta2exif"
 	suites := []struct {
 		name string
 		path string
@@ -28,7 +30,7 @@ func TestExiftoolRun(t *testing.T) {
 
 	for _, suit := range suites {
 		t.Run(suit.name, func(t *testing.T) {
-			fileStorage := NewLocalFileStorage()
+			fileStorage := infrastructure.NewLocalFileStorage()
 			srcPath := filepath.Join(exifFilePath, suit.path, "src")
 			expectedPath := filepath.Join(exifFilePath, suit.path, "expected")
 			targetPath := filepath.Join(t.TempDir(), suit.path, "work")
@@ -39,10 +41,11 @@ func TestExiftoolRun(t *testing.T) {
 			}
 
 			// 実行
-			tool, err := NewExifTool(fileStorage, true)
+			exifTool, err := infrastructure.NewExifTool()
 			if err != nil {
 				t.Fatalf("failed to initialize ExifTool: %v", err)
 			}
+			tool := NewMeta2ExifUsecase(exifTool, fileStorage, true)
 			if err := tool.Run(t.Context(), targetPath); err != nil {
 				t.Fatalf("failed to run ExifTool: %v", err)
 			}

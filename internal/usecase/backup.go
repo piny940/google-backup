@@ -10,7 +10,7 @@ import (
 )
 
 type BackupUsecase struct {
-	Meta2Exif     domain.Meta2Exif
+	Meta2Exif     IMeta2Exif
 	BackupStorage domain.BackupStorage
 	FileStorage   domain.FileStorage
 }
@@ -20,7 +20,7 @@ type IBackupUsecase interface {
 }
 
 func NewBackupUsecase(
-	meta2Exif domain.Meta2Exif,
+	meta2Exif IMeta2Exif,
 	backupStorage domain.BackupStorage,
 	fileStorage domain.FileStorage,
 ) *BackupUsecase {

@@ -56,10 +56,11 @@ func TestBackupPhotoTakeout(t *testing.T) {
 			}
 
 			fileStorage := infrastructure.NewLocalFileStorage()
-			meta2Exif, err := infrastructure.NewExifTool(fileStorage, false)
+			exifTool, err := infrastructure.NewExifTool()
 			if err != nil {
-				t.Fatalf("failed to initialize meta2Exif: %v", err)
+				t.Fatalf("failed to initialize exiftool: %v", err)
 			}
+			meta2Exif := NewMeta2ExifUsecase[*infrastructure.Photo](exifTool, fileStorage, false)
 			backupStorage, err := infrastructure.NewS3Client(t.Context(), infrastructure.S3Options{
 				Bucket:        testBucket,
 				FileStorage:   fileStorage,
