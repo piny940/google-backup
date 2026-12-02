@@ -21,6 +21,8 @@ func TestExiftoolRun(t *testing.T) {
 		{"PersonInImageは書き込まない", "person-in-image"},
 		{"動画に撮影日時、場所が書き込まれる", "video"},
 		{"ファイル名に重複があっても正常に解決される", "duplicate-filename"},
+		{"ファイルの拡張子が実際のファイル形式と違う場合は付け替えられる", "rename-ext"},
+		{"ファイルの拡張子が実際のファイル形式と違って、改名後ファイル名が重複した場合、suffixがつけられる", "rename-ext-duplicate"},
 	}
 
 	for _, suit := range suites {
