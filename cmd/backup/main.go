@@ -41,7 +41,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("initialize exiftool: %w", err)
 	}
-	meta2Exif := usecase.NewMeta2ExifUsecase(exifTool, fileStorage, false)
+	meta2Exif := usecase.NewMeta2ExifUsecase(exifTool, fileStorage, true)
 	backupStorage, err := infrastructure.NewS3Client(ctx, infrastructure.S3Options{
 		Bucket:        bucket,
 		FileStorage:   fileStorage,
