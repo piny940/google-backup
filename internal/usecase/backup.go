@@ -45,24 +45,21 @@ func (u *BackupUsecase) Backup(ctx context.Context, destPath string) error {
 	if err != nil {
 		return fmt.Errorf("failed to list files in Takeout/: %w", err)
 	}
-	takeoutFiles := make([]string, 0)
 	for _, filename := range files {
-		if takeoutRegexp.MatchString(filename) {
-			takeoutFiles = append(takeoutFiles, filename)
+		if !takeoutRegexp.MatchString(filename) {
+			continue
 		}
-	}
-	if len(takeoutFiles) > 1 {
-		return fmt.Errorf("the number of takeout files > 1. only one takeout file is supported")
-	}
-	takeoutPath, err := u.downloadTakeout(ctx, takeoutFiles[0])
-	if err != nil {
-		return fmt.Errorf("failed to download takeout: %w", err)
-	}
-	if err := u.BackupPhotoTakeout(ctx, takeoutPath, destPath); err != nil {
-		return fmt.Errorf("failed to backup photo takeout: %w", err)
-	}
-	if err := u.TakeoutStorage.Remove(ctx, filepath.Join(takeoutFolder, takeoutFiles[0])); err != nil {
-		return fmt.Errorf("failed to remove takeout from drive: %w", err)
+		slog.Info(fmt.Sprintf("start download of %s", filename))
+		takeoutPath, err := u.downloadTakeout(ctx, filename)
+		if err != nil {
+			return fmt.Errorf("failed to download takeout: %w", err)
+		}
+		if err := u.BackupPhotoTakeout(ctx, takeoutPath, destPath); err != nil {
+			return fmt.Errorf("failed to backup photo takeout: %w", err)
+		}
+		if err := u.TakeoutStorage.Remove(ctx, filepath.Join(takeoutFolder, filename)); err != nil {
+			return fmt.Errorf("failed to remove takeout from drive: %w", err)
+		}
 	}
 	return nil
 }
