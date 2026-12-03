@@ -45,6 +45,10 @@ resource "aws_ecs_task_definition" "backup" {
           name      = "GOOGLE_OAUTH_CREDENTIAL"
           valueFrom = "arn:aws:ssm:us-east-1:891377239454:parameter/my_google_credential"
         },
+        {
+          name      = "SLACK_WEBHOOK_URL"
+          valueFrom = "arn:aws:ssm:us-east-1:891377239454:parameter/google_backup_slack_webhook_url"
+        },
       ]
       logConfiguration = {
         logDriver = "awslogs"

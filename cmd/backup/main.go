@@ -20,8 +20,16 @@ const (
 )
 
 func main() {
+	notifier, err := infrastructure.NewSlackNotifier()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		if notifyErr := notifier.Notify(err); notifyErr != nil {
+			fmt.Fprintln(os.Stderr, notifyErr)
+		}
 		os.Exit(1)
 	}
 }

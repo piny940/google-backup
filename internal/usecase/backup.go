@@ -45,7 +45,17 @@ func (u *BackupUsecase) Backup(ctx context.Context, destPath string) error {
 	if err != nil {
 		return fmt.Errorf("failed to list files in Takeout/: %w", err)
 	}
+	takeoutFiles := make([]string, 0)
 	for _, filename := range files {
+		if takeoutRegexp.MatchString(filename) {
+			takeoutFiles = append(takeoutFiles, filename)
+		}
+	}
+	if len(takeoutFiles) == 0 {
+		slog.Info("the number of takeout files is zero, return.")
+		return nil
+	}
+	for _, filename := range takeoutFiles {
 		if !takeoutRegexp.MatchString(filename) {
 			continue
 		}

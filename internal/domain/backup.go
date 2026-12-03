@@ -70,3 +70,6 @@ type FileStorage interface {
 	Zip(w io.Writer, dir string) error
 	Unzip(r io.ReaderAt, size int64, destDir string) error
 }
+type ErrorNotifier interface {
+	Notify(err error) error
+}

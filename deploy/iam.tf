@@ -30,8 +30,11 @@ resource "aws_iam_role_policy_attachment" "ecs_execution" {
 
 data "aws_iam_policy_document" "ecs_execution_ssm" {
   statement {
-    actions   = ["ssm:GetParameters"]
-    resources = ["arn:aws:ssm:us-east-1:891377239454:parameter/my_google_credential"]
+    actions = ["ssm:GetParameters"]
+    resources = [
+      "arn:aws:ssm:us-east-1:891377239454:parameter/my_google_credential",
+      "arn:aws:ssm:us-east-1:891377239454:parameter/google_backup_slack_webhook_url",
+    ]
   }
 }
 
