@@ -41,6 +41,7 @@ const takeoutFolder = "Takeout"
 
 func (u *BackupUsecase) Backup(ctx context.Context, destPath string) error {
 	var takeoutRegexp = regexp.MustCompile("^takeout-20[0-9]{6}T[0-9]{6}Z-[0-9]+-[0-9]{3}[.]zip$")
+	slog.Info("start backup")
 	files, err := u.TakeoutStorage.ListFiles(ctx, takeoutFolder)
 	if err != nil {
 		return fmt.Errorf("failed to list files in Takeout/: %w", err)
