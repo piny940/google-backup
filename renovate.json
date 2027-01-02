@@ -1,0 +1,13 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "minimumReleaseAge": "14 days",
+  "packageRules": [
+  ],
+  "platformAutomerge": true,
+  "automerge": true,
+  "addLabels": ["renovate"],
+  "extends": [
+    "config:best-practices",
+    ":disableDependencyDashboard"
+  ]
+}
